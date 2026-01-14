@@ -1,0 +1,1023 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Alert System - Real-time Crowd Management</title>
+    <!-- Google Fonts for modern, accessible UI -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <style>
+        body, h1, h2, h3, .alert-banner, .alert-card, .controls button {
+            font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: linear-gradient(135deg, #232526 0%, #414345 100%);
+            color: #fff;
+            margin: 0;
+            min-height: 100vh;
+        }
+        header {
+            width: 100%;
+            padding: 2rem 0 1rem 0;
+            text-align: center;
+        }
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            letter-spacing: 1px;
+            text-shadow: 0 2px 8px #2226;
+        }
+        .back-link {
+            display: inline-block;
+            margin-top: 0.5rem;
+            color: #43e97b;
+            text-decoration: underline;
+            font-size: 1rem;
+        }
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 2rem 1.5vw 1rem 1.5vw;
+        }
+        @media (max-width: 1200px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+                gap: 1.5rem;
+            }
+        }
+        .alert-column {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+        .alert-panel {
+            background: linear-gradient(120deg, #222a 0%, #667eea55 100%);
+            border-radius: 18px;
+            box-shadow: 0 12px 40px #2228;
+            padding: 2rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+        }
+        h2 {
+            font-size: 1.6rem;
+            font-weight: 700;
+            margin: 0 0 1rem 0;
+            letter-spacing: 0.5px;
+            text-shadow: 0 2px 8px #2226;
+        }
+        .controls {
+            margin-bottom: 1rem;
+            display: flex;
+            gap: 0.8rem;
+            align-items: center;
+        }
+        .controls button {
+            background: linear-gradient(90deg, #e53935 0%, #ff9800 100%);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 0.6rem 1.2rem;
+            font-size: 0.95rem;
+            font-weight: 700;
+            box-shadow: 0 2px 8px #e5393533;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .controls button:hover {
+            background: linear-gradient(90deg, #ff9800 0%, #e53935 100%);
+            transform: translateY(-2px);
+        }
+        .video-label {
+            font-size: 1rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.85);
+            margin-bottom: 0.3rem;
+        }
+        .alert-banner {
+            width: 100%;
+            padding: 1rem;
+            border-radius: 10px;
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 1.2rem;
+            box-shadow: 0 4px 16px #e5393533;
+            background: linear-gradient(90deg, #ff9800 0%, #e53935 100%);
+            color: #fff;
+            animation: alertFade 1.2s;
+        }
+        @keyframes alertFade {
+            0% { opacity: 0; transform: translateY(-20px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+        .alert-log {
+            margin-top: 2rem;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .alert-history-title {
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-bottom: 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: #fff;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        .alert-history-title::before {
+            content: "📋";
+            font-size: 1.5rem;
+        }
+        .alert-count-badge {
+            background: linear-gradient(90deg, #e53935 0%, #ff9800 100%);
+            color: #fff;
+            font-size: 0.9rem;
+            padding: 0.3rem 0.8rem;
+            border-radius: 20px;
+            font-weight: 700;
+            box-shadow: 0 2px 8px rgba(229, 57, 53, 0.4);
+            margin-left: auto;
+        }
+        #demoAlertsList, #uploadedAlertsList {
+            max-height: 400px;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+        #demoAlertsList::-webkit-scrollbar, #uploadedAlertsList::-webkit-scrollbar {
+            width: 8px;
+        }
+        #demoAlertsList::-webkit-scrollbar-track, #uploadedAlertsList::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+        #demoAlertsList::-webkit-scrollbar-thumb, #uploadedAlertsList::-webkit-scrollbar-thumb {
+            background: rgba(229, 57, 53, 0.5);
+            border-radius: 4px;
+        }
+        #demoAlertsList::-webkit-scrollbar-thumb:hover, #uploadedAlertsList::-webkit-scrollbar-thumb:hover {
+            background: rgba(229, 57, 53, 0.7);
+        }
+        .alert-card {
+            background: linear-gradient(135deg, rgba(34, 34, 34, 0.8) 0%, rgba(50, 50, 50, 0.6) 100%);
+            padding: 1.2rem 1.5rem;
+            border-radius: 12px;
+            margin-bottom: 1rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), 0 2px 4px rgba(0, 0, 0, 0.2);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+        .alert-card::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 5px;
+            transition: width 0.3s ease;
+        }
+        .alert-card:hover {
+            transform: translateX(4px);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), 0 4px 8px rgba(0, 0, 0, 0.3);
+            background: linear-gradient(135deg, rgba(40, 40, 40, 0.9) 0%, rgba(60, 60, 60, 0.7) 100%);
+        }
+        .alert-card:hover::before {
+            width: 8px;
+        }
+        .alert-card.danger {
+            border-left: 5px solid #e53935;
+        }
+        .alert-card.danger::before {
+            background: linear-gradient(180deg, #e53935 0%, #c62828 100%);
+            box-shadow: 0 0 10px rgba(229, 57, 53, 0.5);
+        }
+        .alert-card.warning {
+            border-left: 5px solid #ff9800;
+        }
+        .alert-card.warning::before {
+            background: linear-gradient(180deg, #ff9800 0%, #f57c00 100%);
+            box-shadow: 0 0 10px rgba(255, 152, 0, 0.5);
+        }
+        .alert-card.ok {
+            border-left: 5px solid #43a047;
+        }
+        .alert-card.ok::before {
+            background: linear-gradient(180deg, #43a047 0%, #388e3c 100%);
+            box-shadow: 0 0 10px rgba(67, 160, 71, 0.5);
+        }
+        .alert-card-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+        }
+        .alert-message {
+            font-weight: 600;
+            font-size: 1rem;
+            color: #fff;
+            line-height: 1.4;
+        }
+        .alert-type {
+            font-size: 0.75rem;
+            opacity: 0.7;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-top: 0.2rem;
+        }
+        .timestamp {
+            color: #ffeb3b;
+            font-size: 0.85rem;
+            white-space: nowrap;
+            margin-left: 1rem;
+            padding: 0.4rem 0.8rem;
+            background: rgba(255, 235, 59, 0.15);
+            border-radius: 6px;
+            border: 1px solid rgba(255, 235, 59, 0.3);
+            font-weight: 500;
+        }
+        .no-alerts-history {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: rgba(255, 255, 255, 0.6);
+            font-style: italic;
+            font-size: 1rem;
+        }
+        .no-alerts-history::before {
+            content: "📭";
+            display: block;
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            opacity: 0.5;
+        }
+        footer {
+            margin-top: 2.5rem;
+            text-align: center;
+            color: #fff;
+            opacity: 0.8;
+            font-size: 1rem;
+            letter-spacing: 0.5px;
+        }
+        /* Density Status Styles */
+        .density-status {
+            background: #222a;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-top: 1rem;
+        }
+        .stat-cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        @media (max-width: 700px) {
+            .stat-cards {
+                grid-template-columns: 1fr;
+            }
+        }
+        .stat-card {
+            background: #333a;
+            padding: 1rem;
+            border-radius: 8px;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+        .stat-number {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            transition: color 0.3s ease;
+        }
+        .stat-label {
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+        .density-indicator {
+            text-align: center;
+            padding-top: 1rem;
+            border-top: 1px solid #ffffff22;
+        }
+        .density-label {
+            font-size: 1rem;
+            opacity: 0.8;
+            margin-bottom: 0.5rem;
+        }
+        .density-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            padding: 0.5rem 1.5rem;
+            border-radius: 25px;
+            display: inline-block;
+            transition: all 0.3s ease;
+        }
+        .density-normal {
+            background: #43a04744;
+            color: #43a047;
+        }
+        .density-moderate {
+            background: #ff980044;
+            color: #ff9800;
+        }
+        .density-critical {
+            background: #e5393544;
+            color: #e53935;
+        }
+        @media (max-width: 700px) {
+            main { padding: 1rem 0.2rem; }
+            .stat-cards { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Alert System</h1>
+        <a href="/" class="back-link">← Back to Dashboard</a>
+    </header>
+    <main class="dashboard-grid">
+        <!-- Demo Video Alerts Column -->
+        <div class="alert-column">
+            <section class="alert-panel">
+                <h2>📹 Demo Video Alerts (gate.mp4)</h2>
+                <div class="controls">
+                    <button id="demoMuteBtn">Mute</button>
+                    <button id="demoClearHistoryBtn" style="background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);">Clear History</button>
+                </div>
+                
+                <!-- Real-time counts and density status -->
+                <section class="density-status" style="margin-bottom:1.5rem;">
+                    <div class="stat-cards">
+                        <div class="stat-card" id="demoCurrentCountCard">
+                            <div class="stat-number" id="demoCurrentCount">0</div>
+                            <div class="stat-label">Current People</div>
+                        </div>
+                        <div class="stat-card" id="demoUniqueCountCard">
+                            <div class="stat-number" id="demoUniqueCount">0</div>
+                            <div class="stat-label">Unique Count</div>
+                        </div>
+                        <div class="stat-card" id="demoPredictionCard">
+                            <div class="stat-number" id="demoPredictedCount">0</div>
+                            <div class="stat-label">Predicted (10 min)</div>
+                        </div>
+                    </div>
+                    <div class="density-indicator">
+                        <div class="density-label">Density Status:</div>
+                        <div id="demoDensityStatus" class="density-value">Normal</div>
+                    </div>
+                </section>
+                
+                <!-- Alert summary -->
+                <section class="alert-summary" style="margin-bottom:1rem;">
+                    <div id="demoAlertStats" style="font-size:1rem;font-weight:600;"></div>
+                </section>
+                
+                <!-- Real-time alert banners -->
+                <section id="demoAlertBannerArea"></section>
+                
+                <!-- Alert history log -->
+                <section class="alert-log">
+                    <div class="alert-history-title">Alert History</div>
+                    <div id="demoAlertsList"></div>
+                </section>
+            </section>
+        </div>
+        
+        <!-- Uploaded Video Alerts Column -->
+        <div class="alert-column">
+            <section class="alert-panel">
+                <h2>📤 Uploaded Video Alerts</h2>
+                <div class="controls">
+                    <button id="uploadedMuteBtn">Mute</button>
+                    <button id="uploadedClearHistoryBtn" style="background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);">Clear History</button>
+                </div>
+                
+                <!-- Real-time counts and density status -->
+                <section class="density-status" style="margin-bottom:1.5rem;">
+                    <div class="stat-cards">
+                        <div class="stat-card" id="uploadedCurrentCountCard">
+                            <div class="stat-number" id="uploadedCurrentCount">0</div>
+                            <div class="stat-label">Current People</div>
+                        </div>
+                        <div class="stat-card" id="uploadedUniqueCountCard">
+                            <div class="stat-number" id="uploadedUniqueCount">0</div>
+                            <div class="stat-label">Unique Count</div>
+                        </div>
+                        <div class="stat-card" id="uploadedPredictionCard">
+                            <div class="stat-number" id="uploadedPredictedCount">0</div>
+                            <div class="stat-label">Predicted (10 min)</div>
+                        </div>
+                    </div>
+                    <div class="density-indicator">
+                        <div class="density-label">Density Status:</div>
+                        <div id="uploadedDensityStatus" class="density-value">Normal</div>
+                    </div>
+                </section>
+                
+                <!-- Alert summary -->
+                <section class="alert-summary" style="margin-bottom:1rem;">
+                    <div id="uploadedAlertStats" style="font-size:1rem;font-weight:600;"></div>
+                </section>
+                
+                <!-- Real-time alert banners -->
+                <section id="uploadedAlertBannerArea"></section>
+                
+                <!-- Alert history log -->
+                <section class="alert-log">
+                    <div class="alert-history-title">Alert History</div>
+                    <div id="uploadedAlertsList"></div>
+                </section>
+            </section>
+        </div>
+    </main>
+    <footer>
+        Smart Sangraha - Real-time Crowd Management
+    </footer>
+    <audio id="demoAlertSound" src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg" preload="auto"></audio>
+    <audio id="uploadedAlertSound" src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg" preload="auto"></audio>
+    <script>
+    // --- Modular JS: Dual Alert System ---
+    // Socket.IO client for real-time alerts
+    const socket = io();
+    
+    // Demo Video Alert Elements
+    const demoAlertsList = document.getElementById('demoAlertsList');
+    const demoAlertBannerArea = document.getElementById('demoAlertBannerArea');
+    const demoAlertSound = document.getElementById('demoAlertSound');
+    const demoAlertStats = document.getElementById('demoAlertStats');
+    const demoCurrentCount = document.getElementById('demoCurrentCount');
+    const demoUniqueCount = document.getElementById('demoUniqueCount');
+    const demoPredictedCount = document.getElementById('demoPredictedCount');
+    const demoDensityStatus = document.getElementById('demoDensityStatus');
+    let demoPreviousUniqueCountCritical = false;
+    let demoMuted = false;
+    let demoAlertCount = 0;
+    let demoLastAlertTime = null;
+    let demoPreviousDensityStatus = 'normal';
+    const demoAlertHistory = [];
+    
+    // Uploaded Video Alert Elements
+    const uploadedAlertsList = document.getElementById('uploadedAlertsList');
+    const uploadedAlertBannerArea = document.getElementById('uploadedAlertBannerArea');
+    const uploadedAlertSound = document.getElementById('uploadedAlertSound');
+    const uploadedAlertStats = document.getElementById('uploadedAlertStats');
+    const uploadedCurrentCount = document.getElementById('uploadedCurrentCount');
+    const uploadedUniqueCount = document.getElementById('uploadedUniqueCount');
+    const uploadedPredictedCount = document.getElementById('uploadedPredictedCount');
+    const uploadedDensityStatus = document.getElementById('uploadedDensityStatus');
+    let uploadedPreviousUniqueCountCritical = false;
+    let uploadedMuted = false;
+    let uploadedAlertCount = 0;
+    let uploadedLastAlertTime = null;
+    let uploadedPreviousDensityStatus = 'normal';
+    const uploadedAlertHistory = [];
+    
+    // Constants for density classification
+    const DENSITY_THRESHOLDS = {
+        NORMAL: 0.3,    // 30% of max capacity
+        MODERATE: 0.7   // 70% of max capacity
+    };
+    const MAX_CAPACITY = 100; // Maximum capacity of the monitored area
+    
+    // Utility function for smooth number transitions
+    function animateNumber(element, newValue) {
+        if (!element) return;
+        const start = parseInt(element.textContent);
+        const diff = newValue - start;
+        const duration = 400;
+        const startTime = performance.now();
+        
+        function update(currentTime) {
+            const elapsed = currentTime - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            
+            const current = Math.round(start + (diff * progress));
+            element.textContent = current;
+            
+            if (progress < 1) {
+                requestAnimationFrame(update);
+            }
+        }
+        
+        requestAnimationFrame(update);
+    }
+    
+    // Update density status with animation (Demo Video)
+    function updateDemoDensityStatus(count) {
+        const percentage = count / MAX_CAPACITY;
+        let newClass = '';
+        let newText = '';
+        let currentStatus = 'normal';
+        
+        if (percentage >= DENSITY_THRESHOLDS.MODERATE) {
+            newClass = 'density-critical';
+            newText = 'Critical';
+            currentStatus = 'critical';
+        } else if (percentage >= DENSITY_THRESHOLDS.NORMAL) {
+            newClass = 'density-moderate';
+            newText = 'Moderate';
+            currentStatus = 'moderate';
+        } else {
+            newClass = 'density-normal';
+            newText = 'Normal';
+            currentStatus = 'normal';
+        }
+        
+        // Play alert sound only when transitioning TO critical status
+        if (currentStatus === 'critical' && demoPreviousDensityStatus !== 'critical' && !demoMuted) {
+            demoAlertSound.currentTime = 0;
+            demoAlertSound.play().catch(e => {
+                console.log('Could not play demo alert sound:', e);
+            });
+        }
+        
+        demoPreviousDensityStatus = currentStatus;
+        demoDensityStatus.className = 'density-value ' + newClass;
+        demoDensityStatus.textContent = newText;
+    }
+    
+    // Update density status with animation (Uploaded Video)
+    function updateUploadedDensityStatus(count) {
+        const percentage = count / MAX_CAPACITY;
+        let newClass = '';
+        let newText = '';
+        let currentStatus = 'normal';
+        
+        if (percentage >= DENSITY_THRESHOLDS.MODERATE) {
+            newClass = 'density-critical';
+            newText = 'Critical';
+            currentStatus = 'critical';
+        } else if (percentage >= DENSITY_THRESHOLDS.NORMAL) {
+            newClass = 'density-moderate';
+            newText = 'Moderate';
+            currentStatus = 'moderate';
+        } else {
+            newClass = 'density-normal';
+            newText = 'Normal';
+            currentStatus = 'normal';
+        }
+        
+        // Play alert sound only when transitioning TO critical status
+        if (currentStatus === 'critical' && uploadedPreviousDensityStatus !== 'critical' && !uploadedMuted) {
+            uploadedAlertSound.currentTime = 0;
+            uploadedAlertSound.play().catch(e => {
+                console.log('Could not play uploaded alert sound:', e);
+            });
+        }
+        
+        uploadedPreviousDensityStatus = currentStatus;
+        uploadedDensityStatus.className = 'density-value ' + newClass;
+        uploadedDensityStatus.textContent = newText;
+    }
+    
+    // Mute/unmute button logic
+    document.getElementById('demoMuteBtn').onclick = function() {
+        demoMuted = !demoMuted;
+        this.textContent = demoMuted ? 'Unmute' : 'Mute';
+    }
+    
+    document.getElementById('uploadedMuteBtn').onclick = function() {
+        uploadedMuted = !uploadedMuted;
+        this.textContent = uploadedMuted ? 'Unmute' : 'Mute';
+    }
+    
+    // Clear history button logic
+    document.getElementById('demoClearHistoryBtn').onclick = function() {
+        if (confirm('Clear all demo video alert history?')) {
+            demoAlertHistory.length = 0; // Clear array
+            demoAlertCount = 0;
+            demoLastAlertTime = null;
+            updateDemoAlertHistoryDisplay();
+            updateDemoAlertStats();
+            showDemoBanner('✅ Alert history cleared', 'ok');
+        }
+    }
+    
+    document.getElementById('uploadedClearHistoryBtn').onclick = function() {
+        if (confirm('Clear all uploaded video alert history?')) {
+            uploadedAlertHistory.length = 0; // Clear array
+            uploadedAlertCount = 0;
+            uploadedLastAlertTime = null;
+            updateUploadedAlertHistoryDisplay();
+            updateUploadedAlertStats();
+            showUploadedBanner('✅ Alert history cleared', 'ok');
+        }
+    }
+    // Show animated alert banner (Demo Video)
+    function showDemoBanner(message, level) {
+        const banner = document.createElement('div');
+        banner.className = 'alert-banner';
+        banner.textContent = message;
+        if (level === 'danger') banner.style.borderLeft = '6px solid #e53935';
+        if (level === 'ok') banner.style.borderLeft = '6px solid #43a047';
+        if (level === 'warning') banner.style.borderLeft = '6px solid #ff9800';
+        demoAlertBannerArea.prepend(banner);
+        setTimeout(() => { banner.remove(); }, 4000);
+    }
+    
+    // Show animated alert banner (Uploaded Video)
+    function showUploadedBanner(message, level) {
+        const banner = document.createElement('div');
+        banner.className = 'alert-banner';
+        banner.textContent = message;
+        if (level === 'danger') banner.style.borderLeft = '6px solid #e53935';
+        if (level === 'ok') banner.style.borderLeft = '6px solid #43a047';
+        if (level === 'warning') banner.style.borderLeft = '6px solid #ff9800';
+        uploadedAlertBannerArea.prepend(banner);
+        setTimeout(() => { banner.remove(); }, 4000);
+    }
+    // Add alert to history log (Demo Video)
+    function addDemoAlert(message, level, alertType) {
+        // Prevent duplicate alerts within 5 seconds
+        const now = new Date();
+        if (demoAlertHistory.length > 0) {
+            const lastAlert = demoAlertHistory[0];
+            const timeDiff = (now - lastAlert.timestamp) / 1000; // seconds
+            if (lastAlert.message === message && timeDiff < 5) {
+                return; // Skip duplicate
+            }
+        }
+        
+        const timeStr = now.toLocaleTimeString('en-US', { 
+            hour: '2-digit', 
+            minute: '2-digit', 
+            second: '2-digit',
+            hour12: true 
+        });
+        const dateStr = now.toLocaleDateString('en-US', { 
+            month: 'short', 
+            day: 'numeric' 
+        });
+        
+        const alertTypeText = alertType || (level === 'danger' ? 'Critical' : level === 'warning' ? 'Warning' : 'Info');
+        
+        const alertData = {
+            message: message,
+            level: level || 'danger',
+            type: alertTypeText,
+            timestamp: now,
+            timeStr: timeStr,
+            dateStr: dateStr
+        };
+        
+        demoAlertHistory.unshift(alertData);
+        
+        if (demoAlertHistory.length > 1000) {
+            demoAlertHistory.pop();
+        }
+        
+        updateDemoAlertHistoryDisplay();
+        
+        demoAlertCount++;
+        demoLastAlertTime = now;
+        updateDemoAlertStats();
+        
+        if (demoAlertsList && demoAlertsList.firstChild) {
+            demoAlertsList.scrollTop = 0;
+        }
+    }
+    
+    // Add alert to history log (Uploaded Video)
+    function addUploadedAlert(message, level, alertType) {
+        // Prevent duplicate alerts within 5 seconds
+        const now = new Date();
+        if (uploadedAlertHistory.length > 0) {
+            const lastAlert = uploadedAlertHistory[0];
+            const timeDiff = (now - lastAlert.timestamp) / 1000; // seconds
+            if (lastAlert.message === message && timeDiff < 5) {
+                return; // Skip duplicate
+            }
+        }
+        
+        const timeStr = now.toLocaleTimeString('en-US', { 
+            hour: '2-digit', 
+            minute: '2-digit', 
+            second: '2-digit',
+            hour12: true 
+        });
+        const dateStr = now.toLocaleDateString('en-US', { 
+            month: 'short', 
+            day: 'numeric' 
+        });
+        
+        const alertTypeText = alertType || (level === 'danger' ? 'Critical' : level === 'warning' ? 'Warning' : 'Info');
+        
+        const alertData = {
+            message: message,
+            level: level || 'danger',
+            type: alertTypeText,
+            timestamp: now,
+            timeStr: timeStr,
+            dateStr: dateStr
+        };
+        
+        uploadedAlertHistory.unshift(alertData);
+        
+        if (uploadedAlertHistory.length > 1000) {
+            uploadedAlertHistory.pop();
+        }
+        
+        updateUploadedAlertHistoryDisplay();
+        
+        uploadedAlertCount++;
+        uploadedLastAlertTime = now;
+        updateUploadedAlertStats();
+        
+        if (uploadedAlertsList && uploadedAlertsList.firstChild) {
+            uploadedAlertsList.scrollTop = 0;
+        }
+    }
+    
+    // Update alert history display (Demo Video)
+    function updateDemoAlertHistoryDisplay() {
+        demoAlertsList.innerHTML = '';
+        
+        if (demoAlertHistory.length === 0) {
+            const noAlerts = document.createElement('div');
+            noAlerts.className = 'no-alerts-history';
+            noAlerts.textContent = 'No alerts yet';
+            demoAlertsList.appendChild(noAlerts);
+            return;
+        }
+        
+        // Add summary header with count
+        const summaryDiv = document.createElement('div');
+        summaryDiv.style.cssText = 'margin-bottom: 1rem; padding: 0.8rem; background: rgba(0,0,0,0.3); border-radius: 8px; display: flex; justify-content: space-between; align-items: center;';
+        summaryDiv.innerHTML = `
+            <span style="font-weight: 600; color: rgba(255,255,255,0.9);">Total Alerts:</span>
+            <span class="alert-count-badge">${demoAlertHistory.length}</span>
+        `;
+        demoAlertsList.appendChild(summaryDiv);
+        
+        demoAlertHistory.forEach((alertData, index) => {
+            const div = document.createElement('div');
+            div.className = 'alert-card ' + (alertData.level || 'danger');
+            
+            div.innerHTML = `
+                <div class="alert-card-content">
+                    <div class="alert-message">${alertData.message}</div>
+                    <div class="alert-type">${alertData.type}</div>
+                </div>
+                <div class="timestamp">${alertData.timeStr}<br><span style="font-size:0.7rem;opacity:0.8;">${alertData.dateStr}</span></div>
+            `;
+            
+            if (index === 0) {
+                div.style.opacity = '0';
+                div.style.transform = 'translateY(-10px)';
+                setTimeout(() => {
+                    div.style.transition = 'all 0.3s ease';
+                    div.style.opacity = '1';
+                    div.style.transform = 'translateY(0)';
+                }, 10);
+            }
+            
+            demoAlertsList.appendChild(div);
+        });
+    }
+    
+    // Update alert history display (Uploaded Video)
+    function updateUploadedAlertHistoryDisplay() {
+        uploadedAlertsList.innerHTML = '';
+        
+        if (uploadedAlertHistory.length === 0) {
+            const noAlerts = document.createElement('div');
+            noAlerts.className = 'no-alerts-history';
+            noAlerts.textContent = 'No alerts yet';
+            uploadedAlertsList.appendChild(noAlerts);
+            return;
+        }
+        
+        // Add summary header with count
+        const summaryDiv = document.createElement('div');
+        summaryDiv.style.cssText = 'margin-bottom: 1rem; padding: 0.8rem; background: rgba(0,0,0,0.3); border-radius: 8px; display: flex; justify-content: space-between; align-items: center;';
+        summaryDiv.innerHTML = `
+            <span style="font-weight: 600; color: rgba(255,255,255,0.9);">Total Alerts:</span>
+            <span class="alert-count-badge">${uploadedAlertHistory.length}</span>
+        `;
+        uploadedAlertsList.appendChild(summaryDiv);
+        
+        uploadedAlertHistory.forEach((alertData, index) => {
+            const div = document.createElement('div');
+            div.className = 'alert-card ' + (alertData.level || 'danger');
+            
+            div.innerHTML = `
+                <div class="alert-card-content">
+                    <div class="alert-message">${alertData.message}</div>
+                    <div class="alert-type">${alertData.type}</div>
+                </div>
+                <div class="timestamp">${alertData.timeStr}<br><span style="font-size:0.7rem;opacity:0.8;">${alertData.dateStr}</span></div>
+            `;
+            
+            if (index === 0) {
+                div.style.opacity = '0';
+                div.style.transform = 'translateY(-10px)';
+                setTimeout(() => {
+                    div.style.transition = 'all 0.3s ease';
+                    div.style.opacity = '1';
+                    div.style.transform = 'translateY(0)';
+                }, 10);
+            }
+            
+            uploadedAlertsList.appendChild(div);
+        });
+    }
+    
+    // Initialize displays
+    updateDemoAlertHistoryDisplay();
+    updateUploadedAlertHistoryDisplay();
+    
+    // Update alert summary stats (Demo Video)
+    function updateDemoAlertStats() {
+        demoAlertStats.innerHTML = `Total Alerts: <span style="color:#e53935;font-weight:700;">${demoAlertCount}</span>` +
+            (demoLastAlertTime ? ` | Last: <span style="color:#ffeb3b;">${demoLastAlertTime.toLocaleTimeString()}</span>` : '');
+    }
+    
+    // Update alert summary stats (Uploaded Video)
+    function updateUploadedAlertStats() {
+        uploadedAlertStats.innerHTML = `Total Alerts: <span style="color:#e53935;font-weight:700;">${uploadedAlertCount}</span>` +
+            (uploadedLastAlertTime ? ` | Last: <span style="color:#ffeb3b;">${uploadedLastAlertTime.toLocaleTimeString()}</span>` : '');
+    }
+    // Listen for backend alert events (Demo Video - default alerts)
+    socket.on('density_alert', function(data) {
+        showDemoBanner(data.message, data.level || 'danger');
+        addDemoAlert(data.message, data.level || 'danger', 'Density Alert');
+    });
+    
+    socket.on('alert', function(data) {
+        showDemoBanner(data.message, data.level || 'danger');
+        addDemoAlert(data.message, data.level || 'danger', 'Crowd Alert');
+    });
+    
+    // Handle prediction alerts for demo video
+    socket.on('prediction_alert', function(data) {
+        showDemoBanner(data.message, data.level || 'warning');
+        addDemoAlert(data.message, data.level || 'warning', 'Prediction Alert');
+    });
+
+    // Handle real-time count updates from demo video
+    socket.on('count_update', function(data) {
+        // Update count displays with animation
+        animateNumber(demoCurrentCount, data.current_count);
+        animateNumber(demoUniqueCount, data.unique_count);
+        
+        // Update prediction if available
+        if (data.predicted_count !== undefined) {
+            animateNumber(demoPredictedCount, data.predicted_count);
+            
+            const demoPredictionCard = document.getElementById('demoPredictionCard');
+            if (demoPredictionCard) {
+                const statNumber = demoPredictionCard.querySelector('.stat-number');
+                if (data.predicted_count >= 70) {
+                    statNumber.style.color = '#e53935';
+                } else if (data.predicted_count >= 50) {
+                    statNumber.style.color = '#ff9800';
+                } else {
+                    statNumber.style.color = '#43a047';
+                }
+            }
+            
+            // Generate prediction alerts
+            if (data.predicted_count >= 70 && data.predicted_count < 100) {
+                showDemoBanner(`⚠️ High predicted crowd: ${data.predicted_count} people expected`, 'warning');
+                addDemoAlert(`High predicted crowd: ${data.predicted_count} people expected in 10 minutes`, 'warning', 'Prediction Alert');
+            } else if (data.predicted_count >= 100) {
+                showDemoBanner(`🚨 Critical prediction: ${data.predicted_count} people expected!`, 'danger');
+                addDemoAlert(`Critical prediction: ${data.predicted_count} people expected in 10 minutes`, 'danger', 'Prediction Alert');
+            }
+        }
+        
+        // Check if unique count is critical (>= 70) and play sound on transition
+        const uniqueCountCritical = data.unique_count >= 70;
+        if (uniqueCountCritical && !demoPreviousUniqueCountCritical) {
+            showDemoBanner(`🚨 Critical: ${data.unique_count} unique people detected!`, 'danger');
+            addDemoAlert(`Critical crowd level: ${data.unique_count} unique people detected`, 'danger', 'Crowd Alert');
+            if (!demoMuted) {
+                demoAlertSound.currentTime = 0;
+                demoAlertSound.play().catch(e => console.log('Could not play demo alert sound:', e));
+            }
+        }
+        demoPreviousUniqueCountCritical = uniqueCountCritical;
+        
+        // Check for moderate levels (50-69)
+        if (data.unique_count >= 50 && data.unique_count < 70) {
+            const lastAlertMinute = demoLastAlertTime ? Math.floor(demoLastAlertTime.getTime() / 60000) : 0;
+            const currentMinute = Math.floor(new Date().getTime() / 60000);
+            // Only alert once per minute for moderate levels
+            if (currentMinute > lastAlertMinute) {
+                showDemoBanner(`⚠️ Moderate crowd: ${data.unique_count} people`, 'warning');
+                addDemoAlert(`Moderate crowd level: ${data.unique_count} unique people`, 'warning', 'Crowd Alert');
+            }
+        }
+        
+        // Update density status based on unique count
+        updateDemoDensityStatus(data.unique_count);
+        
+        // Update card colors based on count values
+        const demoUniqueCountCard = document.getElementById('demoUniqueCountCard');
+        const demoCurrentCountCard = document.getElementById('demoCurrentCountCard');
+        
+        // Add visual feedback for count changes
+        [demoUniqueCountCard, demoCurrentCountCard].forEach(card => {
+            if (card) {
+                card.style.transform = 'scale(1.05)';
+                setTimeout(() => card.style.transform = 'scale(1)', 200);
+            }
+        });
+    });
+    
+    // Handle real-time count updates from uploaded video
+    socket.on('uploaded_count_update', function(data) {
+        // Update count displays with animation
+        animateNumber(uploadedCurrentCount, data.current_count);
+        animateNumber(uploadedUniqueCount, data.unique_count);
+        
+        // Update prediction if available
+        if (data.predicted_count !== undefined) {
+            animateNumber(uploadedPredictedCount, data.predicted_count);
+            
+            const uploadedPredictionCard = document.getElementById('uploadedPredictionCard');
+            if (uploadedPredictionCard) {
+                const statNumber = uploadedPredictionCard.querySelector('.stat-number');
+                if (data.predicted_count >= 70) {
+                    statNumber.style.color = '#e53935';
+                } else if (data.predicted_count >= 50) {
+                    statNumber.style.color = '#ff9800';
+                } else {
+                    statNumber.style.color = '#43a047';
+                }
+            }
+            
+            // Generate prediction alerts
+            if (data.predicted_count >= 70 && data.predicted_count < 100) {
+                showUploadedBanner(`⚠️ High predicted crowd: ${data.predicted_count} people expected`, 'warning');
+                addUploadedAlert(`High predicted crowd: ${data.predicted_count} people expected in 10 minutes`, 'warning', 'Prediction Alert');
+            } else if (data.predicted_count >= 100) {
+                showUploadedBanner(`🚨 Critical prediction: ${data.predicted_count} people expected!`, 'danger');
+                addUploadedAlert(`Critical prediction: ${data.predicted_count} people expected in 10 minutes`, 'danger', 'Prediction Alert');
+            }
+        }
+        
+        // Check if unique count is critical (>= 70) and play sound on transition
+        const uniqueCountCritical = data.unique_count >= 70;
+        if (uniqueCountCritical && !uploadedPreviousUniqueCountCritical) {
+            showUploadedBanner(`🚨 Critical: ${data.unique_count} unique people detected!`, 'danger');
+            addUploadedAlert(`Critical crowd level: ${data.unique_count} unique people detected`, 'danger', 'Crowd Alert');
+            if (!uploadedMuted) {
+                uploadedAlertSound.currentTime = 0;
+                uploadedAlertSound.play().catch(e => console.log('Could not play uploaded alert sound:', e));
+            }
+        }
+        uploadedPreviousUniqueCountCritical = uniqueCountCritical;
+        
+        // Check for moderate levels (50-69)
+        if (data.unique_count >= 50 && data.unique_count < 70) {
+            const lastAlertMinute = uploadedLastAlertTime ? Math.floor(uploadedLastAlertTime.getTime() / 60000) : 0;
+            const currentMinute = Math.floor(new Date().getTime() / 60000);
+            // Only alert once per minute for moderate levels
+            if (currentMinute > lastAlertMinute) {
+                showUploadedBanner(`⚠️ Moderate crowd: ${data.unique_count} people`, 'warning');
+                addUploadedAlert(`Moderate crowd level: ${data.unique_count} unique people`, 'warning', 'Crowd Alert');
+            }
+        }
+        
+        // Update density status based on unique count
+        updateUploadedDensityStatus(data.unique_count);
+        
+        // Update card colors based on count values
+        const uploadedUniqueCountCard = document.getElementById('uploadedUniqueCountCard');
+        const uploadedCurrentCountCard = document.getElementById('uploadedCurrentCountCard');
+        
+        // Add visual feedback for count changes
+        [uploadedUniqueCountCard, uploadedCurrentCountCard].forEach(card => {
+            if (card) {
+                card.style.transform = 'scale(1.05)';
+                setTimeout(() => card.style.transform = 'scale(1)', 200);
+            }
+        });
+    });
+
+    // Handle connection status
+    socket.on('connect', function() {
+        showDemoBanner('🟢 Connected to monitoring system', 'ok');
+        showUploadedBanner('🟢 Connected to monitoring system', 'ok');
+    });
+
+    socket.on('disconnect', function() {
+        showDemoBanner('🔴 Connection lost - Reconnecting...', 'danger');
+        showUploadedBanner('🔴 Connection lost - Reconnecting...', 'danger');
+    });
+    // --- End Modular JS ---
+    </script>
+</body>
+</html>

@@ -1,0 +1,893 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Real-time People Counting Dashboard</title>
+    <!-- Google Fonts for modern, accessible UI -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <style>
+        /* Animated gradient background */
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #fff;
+            position: relative;
+            overflow-x: hidden;
+        }
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: radial-gradient(circle at 20% 40%, #fff3 0%, #764ba2 80%);
+            opacity: 0.18;
+            z-index: 0;
+            pointer-events: none;
+            animation: bgmove 12s linear infinite alternate;
+        }
+        @keyframes bgmove {
+            0% { background-position: 0% 0%; }
+            100% { background-position: 100% 100%; }
+        }
+        /* Use Google Fonts */
+        body, h1, h2, h3, .stat-label, .camera-title, .alerts-title, .alert-banner, .stat-number {
+            font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        /* Main grid layout */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #fff;
+        }
+        header {
+            width: 100%;
+            padding: 2rem 0 1rem 0;
+            text-align: center;
+            background: none;
+        }
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            letter-spacing: 1px;
+            text-shadow: 0 2px 8px #2226;
+        }
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 2rem 1.5vw 1rem 1.5vw;
+            position: relative;
+            z-index: 1;
+        }
+        @media (max-width: 1200px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+                gap: 1.5rem;
+            }
+        }
+        .video-column {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .upload-controls {
+            display: flex;
+            gap: 0.8rem;
+            margin-bottom: 0.5rem;
+            align-items: center;
+        }
+        .upload-btn, .clear-btn {
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 0.7rem 1.5rem;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+        .upload-btn:hover, .clear-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
+        }
+        .clear-btn {
+            background: linear-gradient(90deg, #e53935 0%, #c62828 100%);
+            box-shadow: 0 4px 12px rgba(229, 57, 53, 0.3);
+        }
+        .clear-btn:hover {
+            box-shadow: 0 6px 16px rgba(229, 57, 53, 0.4);
+        }
+        .upload-btn input[type="file"] {
+            display: none;
+        }
+        .video-label {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.9);
+            margin-bottom: 0.5rem;
+        }
+        /* Camera Feed Panel */
+        .camera-panel {
+            background: linear-gradient(120deg, #222a 0%, #667eea 100%);
+            border-radius: 18px;
+            box-shadow: 0 12px 40px #2228;
+            padding: 2rem 1.5rem 2.5rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+        }
+        .camera-title {
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            letter-spacing: 0.5px;
+            text-shadow: 0 2px 8px #2226;
+        }
+        .camera-feed {
+            width: 100%;
+            max-width: 640px;
+            aspect-ratio: 16/9;
+            border-radius: 16px;
+            box-shadow: 0 8px 32px #2226;
+            border: 2.5px solid #43e97b;
+            background: #111;
+            object-fit: contain;
+            margin-bottom: 0.5rem;
+        }
+        /* Stats Panel */
+        .stats-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            align-items: stretch;
+        }
+        .stat-card {
+            background: linear-gradient(120deg, #fff3 0%, #764ba2 100%);
+            box-shadow: 0 8px 32px #2226;
+            border-radius: 14px;
+            padding: 1.5rem 1.2rem;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+            position: relative;
+        }
+        .stat-card:hover {
+            transform: translateY(-6px) scale(1.04);
+            box-shadow: 0 16px 48px #2228;
+        }
+        .stat-number {
+            font-size: 2.8rem;
+            font-weight: 900;
+            margin-bottom: 0.2rem;
+            letter-spacing: 1px;
+            text-shadow: 0 2px 8px #2226;
+            transition: color 0.3s, background 0.3s;
+        }
+        .stat-label {
+            font-size: 1.15rem;
+            color: #fff;
+            opacity: 0.9;
+            font-weight: 500;
+        }
+    .stat-green { color: #43e97b; text-shadow: 0 2px 8px #43e97b44; }
+    .stat-yellow { color: #ffeb3b; text-shadow: 0 2px 8px #ffeb3b44; }
+    .stat-red { color: #e53935; text-shadow: 0 2px 8px #e5393544; }
+        /* Active Alerts */
+        .alerts-section {
+            margin-top: 2rem;
+            background: linear-gradient(120deg, #fff1 0%, #667eea22 100%);
+            border-radius: 14px;
+            padding: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .alerts-title {
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            text-shadow: 0 2px 8px #2226;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .alerts-title::before {
+            content: "🔔";
+            font-size: 1.5rem;
+        }
+        .alert-history-section {
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .alert-history-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 0.8rem;
+            color: rgba(255, 255, 255, 0.9);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .alert-history-title::before {
+            content: "📋";
+            font-size: 1.2rem;
+        }
+        #activeAlertsHistory {
+            max-height: 300px;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+        #activeAlertsHistory::-webkit-scrollbar {
+            width: 6px;
+        }
+        #activeAlertsHistory::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+        #activeAlertsHistory::-webkit-scrollbar-thumb {
+            background: rgba(229, 57, 53, 0.5);
+            border-radius: 3px;
+        }
+        .active-alert-history-item {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 0.7rem 1rem;
+            border-radius: 8px;
+            margin-bottom: 0.6rem;
+            font-size: 0.9rem;
+            border-left: 3px solid #e53935;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.2s;
+        }
+        .active-alert-history-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(3px);
+        }
+        .active-alert-history-item.warning {
+            border-left-color: #ff9800;
+        }
+        .active-alert-history-item.ok {
+            border-left-color: #43a047;
+        }
+        .active-alert-history-message {
+            flex: 1;
+            font-weight: 500;
+        }
+        .active-alert-history-time {
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.7);
+            margin-left: 0.8rem;
+            white-space: nowrap;
+        }
+        .alert-banner {
+            background: linear-gradient(90deg, #ff9800 0%, #e53935 100%);
+            color: #fff;
+            padding: 1rem 1.2rem;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 0.8rem;
+            box-shadow: 0 4px 16px #e5393533, 0 0 20px rgba(229, 57, 53, 0.3);
+            animation: alertFade 0.5s ease-out;
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            border-left: 4px solid #fff;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .alert-banner:hover {
+            transform: translateX(4px);
+            box-shadow: 0 6px 20px #e5393544, 0 0 25px rgba(229, 57, 53, 0.4);
+        }
+        .alert-banner.warning {
+            background: linear-gradient(90deg, #ffc107 0%, #ff9800 100%);
+            box-shadow: 0 4px 16px #ff980033, 0 0 20px rgba(255, 152, 0, 0.3);
+        }
+        .alert-banner.info {
+            background: linear-gradient(90deg, #2196f3 0%, #03a9f4 100%);
+            box-shadow: 0 4px 16px #2196f333, 0 0 20px rgba(33, 150, 243, 0.3);
+        }
+        .alert-banner.active {
+            animation: pulse 2s infinite;
+        }
+        @keyframes alertFade {
+            0% { opacity: 0; transform: translateY(-10px) scale(0.95); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 4px 16px #e5393533, 0 0 20px rgba(229, 57, 53, 0.3); }
+            50% { box-shadow: 0 4px 16px #e5393533, 0 0 30px rgba(229, 57, 53, 0.6); }
+        }
+        .no-alerts {
+            text-align: center;
+            padding: 1.5rem;
+            color: rgba(255, 255, 255, 0.7);
+            font-style: italic;
+            font-size: 0.95rem;
+        }
+        /* Alert Modal */
+        .alert-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.3s ease;
+        }
+        .alert-modal-content {
+            background: linear-gradient(135deg, #232526 0%, #414345 100%);
+            border-radius: 20px;
+            padding: 2rem;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .alert-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+        }
+        .alert-modal-header h2 {
+            margin: 0;
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+        .close-btn {
+            background: rgba(229, 57, 53, 0.2);
+            border: 2px solid #e53935;
+            color: #fff;
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            font-size: 1.5rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        .close-btn:hover {
+            background: #e53935;
+            transform: rotate(90deg);
+        }
+        #alertHistoryList {
+            max-height: 400px;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+            margin-top: 1rem;
+        }
+        #alertHistoryList::-webkit-scrollbar {
+            width: 8px;
+        }
+        #alertHistoryList::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+        #alertHistoryList::-webkit-scrollbar-thumb {
+            background: rgba(229, 57, 53, 0.5);
+            border-radius: 4px;
+        }
+        .modal-alert-card {
+            background: linear-gradient(135deg, rgba(34, 34, 34, 0.8) 0%, rgba(50, 50, 50, 0.6) 100%);
+            padding: 1rem 1.2rem;
+            border-radius: 10px;
+            margin-bottom: 0.8rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 4px solid #e53935;
+            transition: all 0.2s;
+        }
+        .modal-alert-card:hover {
+            transform: translateX(4px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        }
+        .modal-alert-card.warning {
+            border-left-color: #ff9800;
+        }
+        .modal-alert-card.ok {
+            border-left-color: #43a047;
+        }
+        .modal-alert-message {
+            flex: 1;
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+        .modal-alert-time {
+            color: #ffeb3b;
+            font-size: 0.8rem;
+            margin-left: 1rem;
+            white-space: nowrap;
+        }
+        /* Footer */
+        /* Floating Alerts Button */
+        .floating-alerts-btn {
+            position: fixed;
+            bottom: 32px;
+            right: 32px;
+            z-index: 100;
+            background: linear-gradient(90deg, #e53935 0%, #ff9800 100%);
+            color: #fff;
+            border: none;
+            border-radius: 50px;
+            padding: 0.9rem 1.7rem;
+            font-size: 1.2rem;
+            font-weight: 700;
+            box-shadow: 0 4px 16px #e5393533;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.2s;
+        }
+        .floating-alerts-btn:hover {
+            background: linear-gradient(90deg, #ff9800 0%, #e53935 100%);
+            transform: scale(1.08);
+        }
+        footer {
+            margin-top: 2.5rem;
+            text-align: center;
+            color: #fff;
+            opacity: 0.8;
+            font-size: 1rem;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Floating Go to Alerts Button -->
+    <button id="floatingGoToAlertsBtn" class="floating-alerts-btn" aria-label="Go to Alerts Page" title="Go to Alerts Page">🚨 Alerts</button>
+</head>
+<body>
+    <header>
+        <h1>Real-time People Counting Dashboard</h1>
+        <!-- Alert System Button -->
+        <button id="alertSystemBtn" class="alert-btn" aria-label="Open Alert System" title="Open Alert System">🔔 Alert System</button>
+        <!-- Redirect to Alerts Page Button -->
+        <button id="goToAlertsBtn" class="alert-btn" aria-label="Go to Alerts Page" title="Go to Alerts Page" style="margin-left:0.5rem;">🚨 Go to Alerts</button>
+    </header>
+    <script>
+        document.getElementById('goToAlertsBtn').onclick = function() {
+            window.location.href = '/alerts';
+        };
+        document.getElementById('floatingGoToAlertsBtn').onclick = function() {
+            window.location.href = '/alerts';
+        };
+    </script>
+    <!-- Alert Modal (hidden by default) -->
+    <div id="alertModal" class="alert-modal" aria-modal="true" role="dialog" tabindex="-1" style="display:none;">
+        <div class="alert-modal-content">
+            <div class="alert-modal-header">
+                <h2>Alert System</h2>
+                <button id="closeAlertModal" class="close-btn" aria-label="Close Alert System">&times;</button>
+            </div>
+            <div id="alertBannerArea"></div>
+            <div class="alert-history-title">Alert History</div>
+            <div id="alertHistoryList"></div>
+        </div>
+    </div>
+    <main class="dashboard-grid">
+        <!-- Demo Video Column -->
+        <div class="video-column">
+            <section class="camera-panel">
+                <div class="camera-title">Demo Video (gate.mp4)</div>
+                <img class="camera-feed" id="demoVideoStream" src="{{ url_for('video_feed') }}" alt="Demo Video Stream" />
+            </section>
+            <!-- Demo Video Stats -->
+            <aside class="stats-panel">
+                <div class="stat-card" id="demoCurrentCountCard" tabindex="0">
+                    <div class="stat-number stat-green" id="demoCurrentCount">0</div>
+                    <div class="stat-label">Current People in Zone</div>
+                </div>
+                <div class="stat-card" id="demoUniqueCountCard" tabindex="0">
+                    <div class="stat-number stat-green" id="demoUniqueCount">0</div>
+                    <div class="stat-label">Unique People Count</div>
+                </div>
+                <div class="stat-card" id="demoFpsCard" tabindex="0">
+                    <div class="stat-number stat-green" id="demoFps">0.00</div>
+                    <div class="stat-label">Processing FPS</div>
+                </div>
+                <div class="stat-card" id="demoPredictionCard" tabindex="0">
+                    <div class="stat-number stat-green" id="demoPredictedCount">0</div>
+                    <div class="stat-label">Predicted Count in next 10 minutes</div>
+                    <div style="font-size: 0.85rem; opacity: 0.8; margin-top: 0.3rem;" id="demoPredictionTrend">Trend: Stable</div>
+                </div>
+            </aside>
+        </div>
+        
+        <!-- Uploaded Video Column -->
+        <div class="video-column">
+            <section class="camera-panel">
+                <div class="camera-title">Uploaded Video</div>
+                <div class="upload-controls">
+                    <label for="videoUpload" class="upload-btn">📁 Upload Video</label>
+                    <input type="file" id="videoUpload" accept="video/*" />
+                    <button class="clear-btn" id="clearUploadBtn">🗑️ Clear</button>
+                </div>
+                <img class="camera-feed" id="uploadedVideoStream" src="" alt="Uploaded Video Stream" style="display:none;" />
+                <div id="noVideoMessage" style="text-align:center;padding:3rem;color:rgba(255,255,255,0.6);font-style:italic;">
+                    No video uploaded. Click "Upload Video" to add a video.
+                </div>
+            </section>
+            <!-- Uploaded Video Stats -->
+            <aside class="stats-panel">
+                <div class="stat-card" id="uploadedCurrentCountCard" tabindex="0">
+                    <div class="stat-number stat-green" id="uploadedCurrentCount">0</div>
+                    <div class="stat-label">Current People in Zone</div>
+                </div>
+                <div class="stat-card" id="uploadedUniqueCountCard" tabindex="0">
+                    <div class="stat-number stat-green" id="uploadedUniqueCount">0</div>
+                    <div class="stat-label">Unique People Count</div>
+                </div>
+                <div class="stat-card" id="uploadedFpsCard" tabindex="0">
+                    <div class="stat-number stat-green" id="uploadedFps">0.00</div>
+                    <div class="stat-label">Processing FPS</div>
+                </div>
+                <div class="stat-card" id="uploadedPredictionCard" tabindex="0">
+                    <div class="stat-number stat-green" id="uploadedPredictedCount">0</div>
+                    <div class="stat-label">Predicted Count in next 10 minutes</div>
+                    <div style="font-size: 0.85rem; opacity: 0.8; margin-top: 0.3rem;" id="uploadedPredictionTrend">Trend: Stable</div>
+                </div>
+            </aside>
+        </div>
+        
+        <!-- Global Alerts Section (spans both columns) -->
+        <section class="alerts-section" style="grid-column: 1 / -1; margin-top: 1rem;">
+            <div class="alerts-title">Active Alerts</div>
+            <div id="activeAlerts"></div>
+            <div class="alert-history-section">
+                <div class="alert-history-title">Alert History</div>
+                <div id="activeAlertsHistory"></div>
+            </div>
+        </section>
+    </main>
+    <footer>
+        Smart Sangraha - Real-time Crowd Management
+    </footer>
+    <audio id="alertSound" src="https://actions.google.com/sounds/v1/alarms/beep_short.ogg" preload="auto"></audio>
+    <script>
+    // Modular JS: Socket.IO client, stat/alert updates, transitions
+    const socket = io();
+    let previousUniqueCountCritical = false; // Track if unique count was critical
+    const activeAlerts = new Map(); // Track active alerts by type
+    // Persistent alert history - stores all alerts until program terminates
+    // Alerts are stored in this array and will persist throughout the session
+    // Only removed if array exceeds 1000 items (safety limit)
+    const alertHistory = [];
+    
+    // Alert Modal functionality
+    const alertModal = document.getElementById('alertModal');
+    const alertHistoryList = document.getElementById('alertHistoryList');
+    const alertSystemBtn = document.getElementById('alertSystemBtn');
+    const closeAlertModal = document.getElementById('closeAlertModal');
+    
+    if (alertSystemBtn) {
+        alertSystemBtn.onclick = function() {
+            alertModal.style.display = 'flex';
+        };
+    }
+    
+    if (closeAlertModal) {
+        closeAlertModal.onclick = function() {
+            alertModal.style.display = 'none';
+        };
+    }
+    
+    // Close modal when clicking outside
+    alertModal.onclick = function(e) {
+        if (e.target === alertModal) {
+            alertModal.style.display = 'none';
+        }
+    };
+    
+    // Add alert to history
+    function addAlertToHistory(message, level, alertType) {
+        const now = new Date();
+        const alertData = {
+            message: message,
+            level: level || 'danger',
+            type: alertType || 'Alert',
+            timestamp: now,
+            timeStr: now.toLocaleTimeString('en-US', { 
+                hour: '2-digit', 
+                minute: '2-digit', 
+                second: '2-digit',
+                hour12: true 
+            }),
+            dateStr: now.toLocaleDateString('en-US', { 
+                month: 'short', 
+                day: 'numeric' 
+            })
+        };
+        
+        alertHistory.unshift(alertData); // Add to beginning
+        
+        // Store persistently until program terminates
+        // Only limit to 1000 alerts to prevent extreme memory usage
+        // This is very generous and should cover entire session
+        if (alertHistory.length > 1000) {
+            alertHistory.pop(); // Remove oldest
+        }
+        
+        updateAlertHistoryDisplay();
+        updateActiveAlertsHistoryDisplay(); // Also update active alerts history
+    }
+    
+    // Update alert history display (for modal)
+    function updateAlertHistoryDisplay() {
+        if (!alertHistoryList) return;
+        
+        alertHistoryList.innerHTML = '';
+        
+        if (alertHistory.length === 0) {
+            const noAlerts = document.createElement('div');
+            noAlerts.className = 'no-alerts';
+            noAlerts.textContent = 'No alerts in history';
+            alertHistoryList.appendChild(noAlerts);
+            return;
+        }
+        
+        alertHistory.forEach(alert => {
+            const card = document.createElement('div');
+            card.className = 'modal-alert-card ' + (alert.level || 'danger');
+            card.innerHTML = `
+                <div class="modal-alert-message">${alert.message}</div>
+                <div class="modal-alert-time">${alert.timeStr}</div>
+            `;
+            alertHistoryList.appendChild(card);
+        });
+    }
+    
+    // Update active alerts history display (for sidebar)
+    function updateActiveAlertsHistoryDisplay() {
+        const activeAlertsHistory = document.getElementById('activeAlertsHistory');
+        if (!activeAlertsHistory) return;
+        
+        activeAlertsHistory.innerHTML = '';
+        
+        if (alertHistory.length === 0) {
+            const noAlerts = document.createElement('div');
+            noAlerts.className = 'no-alerts';
+            noAlerts.textContent = 'No alerts yet';
+            activeAlertsHistory.appendChild(noAlerts);
+            return;
+        }
+        
+        // Show last 10 alerts in active alerts section
+        const recentAlerts = alertHistory.slice(0, 10);
+        recentAlerts.forEach(alert => {
+            const item = document.createElement('div');
+            item.className = 'active-alert-history-item ' + (alert.level || 'danger');
+            item.innerHTML = `
+                <div class="active-alert-history-message">${alert.message}</div>
+                <div class="active-alert-history-time">${alert.timeStr}</div>
+            `;
+            activeAlertsHistory.appendChild(item);
+        });
+        
+        // Show count if there are more alerts
+        if (alertHistory.length > 10) {
+            const moreAlerts = document.createElement('div');
+            moreAlerts.style.cssText = 'text-align: center; padding: 0.5rem; color: rgba(255,255,255,0.6); font-size: 0.85rem; font-style: italic;';
+            moreAlerts.textContent = `+ ${alertHistory.length - 10} more alerts (see full history in modal)`;
+            activeAlertsHistory.appendChild(moreAlerts);
+        }
+    }
+    
+    // Initialize
+    updateAlertHistoryDisplay();
+    updateActiveAlertsHistoryDisplay();
+    // Utility for smooth stat transitions
+    function animateStat(element, newValue) {
+        const oldValue = parseFloat(element.textContent);
+        if (isNaN(oldValue)) { element.textContent = newValue; return; }
+        const duration = 400;
+        const start = performance.now();
+        function step(now) {
+            const progress = Math.min((now - start) / duration, 1);
+            const value = oldValue + (newValue - oldValue) * progress;
+            element.textContent = newValue % 1 === 0 ? Math.round(value) : value.toFixed(2);
+            if (progress < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+    }
+    // Stat color logic
+    function setStatColor(card, value, thresholds) {
+        let colorClass = 'stat-green';
+        if (value >= thresholds.alert) colorClass = 'stat-red';
+        else if (value >= thresholds.warn) colorClass = 'stat-yellow';
+        card.querySelector('.stat-number').className = 'stat-number ' + colorClass;
+    }
+    // Real-time stat updates
+    // Demo video stats update
+    socket.on('count_update', function (data) {
+        // Update demo video stats display
+        animateStat(document.getElementById('demoCurrentCount'), data.current_count);
+        animateStat(document.getElementById('demoUniqueCount'), data.unique_count);
+        animateStat(document.getElementById('demoFps'), data.fps);
+        
+        // Check if unique count is critical (>= 70) and play sound on transition
+        const uniqueCountCritical = data.unique_count >= 70;
+        if (uniqueCountCritical && !previousUniqueCountCritical) {
+            var sound = document.getElementById('alertSound');
+            sound.currentTime = 0;
+            sound.play().catch(e => console.log('Could not play unique count alert sound:', e));
+        }
+        previousUniqueCountCritical = uniqueCountCritical;
+        
+        // Update demo prediction if available
+        if (data.predicted_count !== undefined) {
+            animateStat(document.getElementById('demoPredictedCount'), data.predicted_count);
+            setStatColor(document.getElementById('demoPredictionCard'), data.predicted_count, {warn: 50, alert: 70});
+            
+            const trendText = data.prediction_trend === 'increasing' ? '📈 Increasing' : 
+                            data.prediction_trend === 'decreasing' ? '📉 Decreasing' : '➡️ Stable';
+            document.getElementById('demoPredictionTrend').textContent = `Trend: ${trendText}`;
+        }
+        
+        setStatColor(document.getElementById('demoCurrentCountCard'), data.current_count, {warn: 20, alert: 30});
+        setStatColor(document.getElementById('demoUniqueCountCard'), data.unique_count, {warn: 50, alert: 100});
+        setStatColor(document.getElementById('demoFpsCard'), data.fps, {warn: 10, alert: 5});
+        
+        // Update active alerts based on current data
+        // Check for unique count critical
+        if (data.unique_count >= 70) {
+            addActiveAlert('unique_critical', `Critical: ${data.unique_count} unique people detected`, 'danger', '🚨');
+        } else {
+            removeActiveAlert('unique_critical');
+        }
+        
+        // Check for current count threshold
+        if (data.current_count >= 30) {
+            addActiveAlert('current_threshold', `High density: ${data.current_count} people in zone`, 'warning', '⚠️');
+        } else {
+            removeActiveAlert('current_threshold');
+        }
+        
+        // Check for density threshold
+        if (data.density >= 0.15) {
+            addActiveAlert('density_high', `High density: ${(data.density * 100).toFixed(1)}% occupancy`, 'warning', '📊');
+        } else {
+            removeActiveAlert('density_high');
+        }
+    });
+    // Active Alerts area
+    function showAlert(message) {
+        const alertsDiv = document.getElementById('activeAlerts');
+        const banner = document.createElement('div');
+        banner.className = 'alert-banner';
+        banner.textContent = message;
+        alertsDiv.prepend(banner);
+        setTimeout(() => { banner.remove(); }, 5000);
+        var sound = document.getElementById('alertSound');
+        sound.currentTime = 0;
+        sound.play();
+    }
+    socket.on('alert', function (data) {
+        showAlert(`� ${data.message}`);
+    });
+    
+    // Handle prediction alerts (no sound, just display - sound is based on unique count)
+    socket.on('prediction_alert', function (data) {
+        addActiveAlert('prediction', data.message, data.level || 'warning', '🔮');
+        addAlertToHistory(data.message, data.level || 'warning', 'Prediction Alert');
+        // Sound is based on unique count, not prediction
+    });
+    
+    // Connection status (optional, can be added as a banner)
+    socket.on('connect', function () {
+        // ...existing code...
+    });
+    socket.on('disconnect', function () {
+        addActiveAlert('connection', 'System Offline - Reconnecting...', 'danger', '🔴');
+    });
+    
+    socket.on('connect', function () {
+        removeActiveAlert('connection');
+    });
+    
+    // Uploaded video stats update
+    socket.on('uploaded_count_update', function (data) {
+        animateStat(document.getElementById('uploadedCurrentCount'), data.current_count);
+        animateStat(document.getElementById('uploadedUniqueCount'), data.unique_count);
+        animateStat(document.getElementById('uploadedFps'), data.fps);
+        
+        if (data.predicted_count !== undefined) {
+            animateStat(document.getElementById('uploadedPredictedCount'), data.predicted_count);
+            setStatColor(document.getElementById('uploadedPredictionCard'), data.predicted_count, {warn: 50, alert: 70});
+            
+            const trendText = data.prediction_trend === 'increasing' ? '📈 Increasing' : 
+                            data.prediction_trend === 'decreasing' ? '📉 Decreasing' : '➡️ Stable';
+            document.getElementById('uploadedPredictionTrend').textContent = `Trend: ${trendText}`;
+        }
+        
+        setStatColor(document.getElementById('uploadedCurrentCountCard'), data.current_count, {warn: 20, alert: 30});
+        setStatColor(document.getElementById('uploadedUniqueCountCard'), data.unique_count, {warn: 50, alert: 100});
+        setStatColor(document.getElementById('uploadedFpsCard'), data.fps, {warn: 10, alert: 5});
+    });
+    
+    // Video upload functionality
+    document.getElementById('videoUpload').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        fetch('/upload', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                alert('Upload failed: ' + data.error);
+            } else {
+                // Show uploaded video stream
+                document.getElementById('uploadedVideoStream').src = '/uploaded_video_feed?' + new Date().getTime();
+                document.getElementById('uploadedVideoStream').style.display = 'block';
+                document.getElementById('noVideoMessage').style.display = 'none';
+                addActiveAlert('upload_success', 'Video uploaded successfully', 'ok', '✅');
+            }
+        })
+        .catch(error => {
+            console.error('Upload error:', error);
+            alert('Upload failed: ' + error.message);
+        });
+    });
+    
+    // Clear uploaded video
+    document.getElementById('clearUploadBtn').addEventListener('click', function() {
+        fetch('/clear_upload', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('uploadedVideoStream').style.display = 'none';
+            document.getElementById('noVideoMessage').style.display = 'block';
+            document.getElementById('videoUpload').value = '';
+            // Reset stats
+            document.getElementById('uploadedCurrentCount').textContent = '0';
+            document.getElementById('uploadedUniqueCount').textContent = '0';
+            document.getElementById('uploadedFps').textContent = '0.00';
+            document.getElementById('uploadedPredictedCount').textContent = '0';
+        })
+        .catch(error => console.error('Clear error:', error));
+    });
+    
+    // Error handling for video streams
+    document.getElementById('demoVideoStream').onerror = function () {
+        addActiveAlert('video_error', 'Demo video stream error - Check server connection', 'warning', '⚠️');
+    };
+    
+    document.getElementById('uploadedVideoStream').onerror = function () {
+        addActiveAlert('video_error', 'Uploaded video stream error', 'warning', '⚠️');
+    };
+    </script>
+</body>
+</html>
